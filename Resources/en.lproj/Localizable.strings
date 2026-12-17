@@ -1,0 +1,50 @@
+"app.name" = "MemoryBar";
+"app.default_tooltip" = "App memory and swap";
+"app.status" = "Apps: %1$@. Swap: %2$@. %3$@.";
+"app.chatgpt_codex" = "ChatGPT and Codex";
+"data.unavailable" = "Unavailable";
+"memory.reading" = "Reading memory usage…";
+"memory.unavailable" = "Memory usage is unavailable";
+
+"ram.title" = "Physical RAM";
+"ram.used_of_capacity" = "%1$@ of %2$@";
+"ram.user_apps" = "Your apps";
+"ram.cache" = "Files and cache";
+"ram.system" = "macOS and other";
+"ram.free" = "Free now";
+"ram.segment_value" = "%1$@: %2$@";
+"ram.help" = "Estimated RAM used by your apps and projects, excluding compressed memory. Docker’s Mac process is included.";
+
+"swap.title" = "Swap";
+"swap.idle" = "Unused";
+"swap.stored" = "Stored on disk";
+"swap.reading" = "Reading from disk";
+"swap.writing" = "Writing to disk";
+
+"pressure.normal" = "Normal pressure";
+"pressure.elevated" = "Elevated pressure";
+"pressure.high" = "High pressure";
+"pressure.unavailable" = "Pressure unavailable";
+
+"usage.title" = "Memory usage";
+"usage.ram" = "In RAM";
+"usage.help" = "Estimated RAM used by processes in your account, excluding compressed memory.";
+"usage.projects" = "Projects";
+"usage.apps" = "Applications";
+"usage.processes" = "Processes in group: %lld";
+"project.nuxt_help" = "Nuxt + SSR runs the frontend and server rendering in one process.";
+"project.docker_help" = "Docker usage: %@.";
+
+"role.frontend" = "Frontend";
+"role.backend" = "Backend";
+"role.database" = "Database";
+"role.nuxt" = "Nuxt + SSR";
+"role.other" = "Other";
+
+"footer.refresh_failed" = "Couldn’t refresh memory usage";
+"footer.updated" = "Updated at %@";
+"footer.quit" = "Quit";
+
+"unit.gb" = "%@ GB";
+"unit.mb" = "%@ MB";
+"unit.less_than_one_mb" = "< 1 MB";

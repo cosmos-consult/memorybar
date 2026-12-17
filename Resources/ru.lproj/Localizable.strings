@@ -1,0 +1,50 @@
+"app.name" = "Память Mac";
+"app.default_tooltip" = "Память приложений и подкачка";
+"app.status" = "Приложения: %1$@. Подкачка: %2$@. %3$@.";
+"app.chatgpt_codex" = "ChatGPT и Codex";
+"data.unavailable" = "Нет данных";
+"memory.reading" = "Считываем данные о памяти…";
+"memory.unavailable" = "Данные о памяти недоступны";
+
+"ram.title" = "Физическая RAM";
+"ram.used_of_capacity" = "%1$@ из %2$@";
+"ram.user_apps" = "Ваши программы";
+"ram.cache" = "Кэш и файлы";
+"ram.system" = "macOS и прочее";
+"ram.free" = "Свободно сейчас";
+"ram.segment_value" = "%1$@: %2$@";
+"ram.help" = "Оценка RAM ваших приложений и проектов без сжатой памяти. Процесс Docker на Mac учтён.";
+
+"swap.title" = "Подкачка";
+"swap.idle" = "Свободно";
+"swap.stored" = "Занято на диске";
+"swap.reading" = "Чтение с диска";
+"swap.writing" = "Запись на диск";
+
+"pressure.normal" = "Давление в норме";
+"pressure.elevated" = "Давление повышено";
+"pressure.high" = "Давление высокое";
+"pressure.unavailable" = "Нет данных о давлении";
+
+"usage.title" = "Кто занимает память";
+"usage.ram" = "В RAM";
+"usage.help" = "Оценка RAM процессов вашей учётной записи без сжатой памяти.";
+"usage.projects" = "Проекты";
+"usage.apps" = "Приложения";
+"usage.processes" = "Процессов в группе: %lld";
+"project.nuxt_help" = "В Nuxt + SSR фронтенд и серверный рендеринг работают в одном процессе.";
+"project.docker_help" = "Память Docker: %@.";
+
+"role.frontend" = "Фронт";
+"role.backend" = "Бэк";
+"role.database" = "База";
+"role.nuxt" = "Nuxt + SSR";
+"role.other" = "Другое";
+
+"footer.refresh_failed" = "Не удалось обновить данные о памяти";
+"footer.updated" = "Обновлено в %@";
+"footer.quit" = "Выйти";
+
+"unit.gb" = "%@ ГБ";
+"unit.mb" = "%@ МБ";
+"unit.less_than_one_mb" = "< 1 МБ";
