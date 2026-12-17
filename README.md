@@ -2,7 +2,7 @@
 
 See how much RAM your apps, terminal commands, and local development projects use from the macOS menu bar. Click the menu bar number to see what’s using memory and whether macOS is actively swapping to disk.
 
-[**Download MemoryBar 1.5 for macOS**](https://github.com/cosmos-consult/memorybar/releases/download/v1.5/MemoryBar-1.5-macOS-universal.zip) · [Release notes and checksum](https://github.com/cosmos-consult/memorybar/releases/tag/v1.5)
+[**Download MemoryBar 1.6 for macOS**](https://github.com/cosmos-consult/memorybar/releases/download/v1.6/MemoryBar-1.6-macOS-universal.zip) · [Release notes and checksum](https://github.com/cosmos-consult/memorybar/releases/tag/v1.6)
 
 **Requires macOS 14 Sonoma or later.** The same download runs on Apple silicon and Intel Macs. The app supports English and Russian and follows your macOS language settings.
 
