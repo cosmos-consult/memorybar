@@ -12,25 +12,28 @@
 4. Commit and push your branch to your fork, then [open a pull request from the fork](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/creating-a-pull-request-from-a-fork). Set the base to `cosmos-consult/memorybar:main` and the head to your branch.
 5. Describe what changed and how you tested it. For UI changes, attach a screenshot using sample data. Link any related issue.
 
-## Verify your change
+## Run the tests
 
-Run on macOS 14 or later with Xcode or the Xcode Command Line Tools installed:
+Use macOS 14 or later with Xcode 15 or newer, or the matching Command Line Tools. The tests use XCTest and Swift Package Manager and require no Docker daemon or external services.
 
 ```sh
+swift test
 bash -n build.sh
-xcrun --sdk macosx swiftc -swift-version 5 -typecheck Sources/*.swift
 ```
 
-For a runtime check, build in a temporary home directory so the test leaves your installed copy in place:
+Add a regression test when changing memory accounting, process attribution, Docker parsing, or swap state transitions. Use fixture values for process trees and counters so the result does not depend on the machine’s current memory usage. See [the sampling architecture](docs/architecture.md) for the source layout.
+
+## Smoke-test the app
+
+Build into a temporary home directory to keep the test separate from your regular installation:
 
 ```sh
 test_home="$(mktemp -d)"
-HOME="$test_home" bash build.sh
-app="$test_home/Applications/MemoryBar.app"
+app="$(HOME="$test_home" bash build.sh)"
 "$app/Contents/MacOS/MemoryBar" --diagnose
 open "$app"
 ```
 
-Quit any running copy before opening the test build. Click the menu bar icon to verify that the popover opens, updates, and closes on an outside click or Escape. When changing project attribution, also run a relevant local project and check that its processes and memory appear under the expected roles.
+Quit any running copy before opening the test build. Click the menu bar item and check that the popover updates and closes on an outside click or Escape. For project attribution changes, start a local project and check its role totals. For installation changes, run the build again and verify it updates the same app directory used by Login Items.
 
-When changing UI copy, update both `Resources/en.lproj/Localizable.strings` and `Resources/ru.lproj/Localizable.strings`. Check that both languages fit in the popover.
+`--diagnose` can print your project paths. Review its output before sharing it publicly. For UI copy changes, update the English and Russian files in `Sources/Resources/` and check that both languages fit in the popover.

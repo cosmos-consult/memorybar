@@ -3,7 +3,11 @@ import SwiftUI
 
 @MainActor
 final class MenuBarController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+    private static let refreshInterval: TimeInterval = 2
+    private static let escapeKeyCode: UInt16 = 53
+
     private let model = MonitorModel()
+    private let sampler = MemorySampler()
     private let popover = NSPopover()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let worker = DispatchQueue(label: "MemoryBar.sample", qos: .utility)
@@ -31,7 +35,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSPopoverDelegat
             button.toolTip = L10n.text("app.default_tooltip")
         }
         refresh()
-        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
         self.timer = timer
@@ -74,7 +78,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSPopoverDelegat
     private func handlePopoverEvent(_ event: NSEvent) -> Bool {
         guard popover.isShown else { return true }
         if event.type == .keyDown {
-            guard event.keyCode == 53 else { return true } // Escape
+            guard event.keyCode == Self.escapeKeyCode else { return true }
             popover.performClose(nil)
             return false
         }
@@ -105,8 +109,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSPopoverDelegat
     private func refresh() {
         guard !isSampling else { return }
         isSampling = true
-        worker.async { [weak self] in
-            let snapshot = MemorySampler.sample()
+        worker.async { [weak self, sampler] in
+            let snapshot = try? sampler.sample()
             Task { @MainActor in
                 guard let self else { return }
                 self.isSampling = false
@@ -117,25 +121,14 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSPopoverDelegat
     }
 
     private func renderStatus() {
-        guard let button = statusItem.button else { return }
-        guard let snapshot = model.snapshot else { return }
-        let size = MemoryFormat.gib(snapshot.appBytes)
+        guard let button = statusItem.button, let snapshot = model.snapshot else { return }
+        let size = MemoryFormat.gib(snapshot.userBytes)
         let activity = model.swapState
-        let symbol: String
-        switch activity {
-        case .writing: symbol = "arrow.down.circle.fill"
-        case .reading: symbol = "arrow.up.circle"
-        case .stored: symbol = "internaldrive"
-        default: symbol = "memorychip"
-        }
-        if snapshot.pressure == 2 || snapshot.pressure == 4 {
-            button.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
-        } else {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        }
+        let symbol = snapshot.pressure?.requiresWarning == true ? "exclamationmark.triangle.fill" : activity.statusSymbol
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         button.image?.isTemplate = true
         button.title = " " + size
-        let swap = snapshot.swapUsed.map(MemoryFormat.size) ?? L10n.text("data.unavailable")
+        let swap = snapshot.swap.usedBytes.map(MemoryFormat.size) ?? L10n.text("data.unavailable")
         let status = L10n.format("app.status", size, swap, activity.title)
         button.toolTip = status
         button.setAccessibilityLabel(status)
@@ -146,24 +139,11 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSPopoverDelegat
 enum MemoryBar {
     @MainActor static func main() {
         if CommandLine.arguments.contains("--diagnose") {
-            guard let snapshot = MemorySampler.sample() else {
-                fputs("Unable to read macOS memory counters.\n", stderr)
+            do {
+                printDiagnostics(try MemorySampler().sample())
+            } catch {
+                fputs("MemoryBar: \(error.localizedDescription)\n", stderr)
                 exit(1)
-            }
-            let memory = snapshot.physical
-            print("RAM \(MemoryFormat.gib(memory.occupied)) / \(MemoryFormat.capacity(memory.capacity)), free \(MemoryFormat.size(memory.free))")
-            print("File-backed \(MemoryFormat.size(memory.files)), wired \(MemoryFormat.size(memory.wired)), compressed \(MemoryFormat.size(memory.compressed))")
-            let pressure = snapshot.pressure.map { String($0) } ?? "unknown"
-            let swap = snapshot.swapUsed.map { MemoryFormat.size($0) } ?? "unknown"
-            print("Pressure \(pressure), swap \(swap)")
-            for project in snapshot.projects {
-                print("Project \(project.name): \(MemoryFormat.size(project.bytes)) (\(project.processes)) — \(project.projectPath ?? "")")
-                for role in ProjectRole.allCases where project.roles[role, default: 0] > 0 {
-                    print("  \(role.rawValue): \(MemoryFormat.size(project.roles[role, default: 0]))")
-                }
-            }
-            for app in snapshot.applications.prefix(12) {
-                print("\(app.name) \(app.detail ?? ""): \(MemoryFormat.size(app.bytes)) (\(app.processes))")
             }
             return
         }
@@ -171,7 +151,7 @@ enum MemoryBar {
         if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--preview" {
             NSApplication.shared.setActivationPolicy(.prohibited)
             let model = MonitorModel()
-            model.update(MemorySampler.sample())
+            model.update(try? MemorySampler().sample())
             let frame = NSRect(origin: .zero, size: MemoryPopover.size)
             let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
             let hosting = NSHostingView(rootView: MemoryPopover(model: model, quit: {}))
@@ -196,5 +176,24 @@ enum MemoryBar {
         let controller = MenuBarController()
         application.delegate = controller
         withExtendedLifetime(controller) { application.run() }
+    }
+
+    private static func printDiagnostics(_ snapshot: MemorySnapshot) {
+        let memory = snapshot.physical
+        print("RAM \(MemoryFormat.gib(memory.occupied)) / \(MemoryFormat.capacity(memory.capacity)), free \(MemoryFormat.size(memory.free))")
+        print("File-backed \(MemoryFormat.size(memory.files)), wired \(MemoryFormat.size(memory.wired)), compressed \(MemoryFormat.size(memory.compressed))")
+        let pressure = snapshot.pressure.map { String($0.rawValue) } ?? "unknown"
+        let swap = snapshot.swap.usedBytes.map { MemoryFormat.size($0) } ?? "unknown"
+        print("Pressure \(pressure), swap \(swap)")
+        for project in snapshot.projects {
+            print("Project \(project.identity.name): \(MemoryFormat.size(project.bytes)) (\(project.processCount)) — \(project.identity.projectRoot?.path ?? "")")
+            for role in ProjectRole.allCases where project.roleBytes[role, default: 0] > 0 {
+                print("  \(role.rawValue): \(MemoryFormat.size(project.roleBytes[role, default: 0]))")
+            }
+        }
+        for app in snapshot.applications.prefix(12) {
+            let label = [app.identity.name, app.identity.detail].compactMap { $0 }.joined(separator: " ")
+            print("\(label): \(MemoryFormat.size(app.bytes)) (\(app.processCount))")
+        }
     }
 }

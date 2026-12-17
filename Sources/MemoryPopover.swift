@@ -1,19 +1,7 @@
 import AppKit
 import SwiftUI
 
-enum SwapState {
-    case unavailable, idle, stored, reading, writing
-
-    var title: String {
-        switch self {
-        case .unavailable: return L10n.text("data.unavailable")
-        case .idle: return L10n.text("swap.idle")
-        case .stored: return L10n.text("swap.stored")
-        case .reading: return L10n.text("swap.reading")
-        case .writing: return L10n.text("swap.writing")
-        }
-    }
-
+private extension SwapState {
     var color: Color {
         switch self {
         case .writing: return .orange
@@ -22,59 +10,6 @@ enum SwapState {
         case .idle: return .green
         case .unavailable: return .secondary
         }
-    }
-}
-
-@MainActor
-final class MonitorModel: ObservableObject {
-    @Published private(set) var snapshot: MemorySnapshot?
-    @Published private(set) var swapState = SwapState.unavailable
-    @Published private(set) var isStale = false
-    private var lastSwapRead: Date?
-    private var lastSwapWrite: Date?
-
-    func update(_ next: MemorySnapshot?) {
-        guard let next else {
-            isStale = true
-            return
-        }
-        let now = next.capturedAt
-        if let previous = snapshot {
-            if next.swapIns > previous.swapIns { lastSwapRead = now }
-            if next.swapOuts > previous.swapOuts { lastSwapWrite = now }
-        }
-        if next.swapUsed == nil {
-            swapState = .unavailable
-        } else if let lastSwapWrite, now.timeIntervalSince(lastSwapWrite) < 6 {
-            swapState = .writing
-        } else if let lastSwapRead, now.timeIntervalSince(lastSwapRead) < 6 {
-            swapState = .reading
-        } else {
-            swapState = next.swapUsed == 0 ? .idle : .stored
-        }
-        snapshot = next
-        isStale = false
-    }
-}
-
-enum MemoryFormat {
-    static func gib(_ bytes: UInt64) -> String {
-        let value = Double(bytes) / 1_073_741_824
-        return L10n.format("unit.gb", value.formatted(.number.precision(.fractionLength(1))))
-    }
-
-    static func size(_ bytes: UInt64) -> String {
-        if bytes > 0, bytes < 1_048_576 { return L10n.text("unit.less_than_one_mb") }
-        if bytes < 1_073_741_824 {
-            let value = Double(bytes) / 1_048_576
-            return L10n.format("unit.mb", value.formatted(.number.precision(.fractionLength(0))))
-        }
-        return gib(bytes)
-    }
-
-    static func capacity(_ bytes: UInt64) -> String {
-        let value = Double(bytes) / 1_073_741_824
-        return L10n.format("unit.gb", value.formatted(.number.precision(.fractionLength(0...1))))
     }
 }
 
@@ -91,8 +26,8 @@ struct MemoryPopover: View {
         VStack(alignment: .leading, spacing: 13) {
             if let snapshot = model.snapshot {
                 overview(snapshot)
-                physicalCard(snapshot.physical, userBytes: snapshot.appBytes)
-                swapCard(snapshot.swapUsed)
+                physicalCard(snapshot.physical, userBytes: snapshot.userBytes)
+                swapCard(snapshot.swap.usedBytes)
                 usageList(snapshot)
             } else {
                 VStack(spacing: 10) {
@@ -126,21 +61,17 @@ struct MemoryPopover: View {
     }
 
     private func physicalCard(_ memory: PhysicalMemory, userBytes: UInt64) -> some View {
-        let used = min(memory.occupied, memory.capacity - memory.free)
-        let user = min(userBytes, used)
-        let files = min(memory.files, used - user)
-        let system = memory.capacity - user - files - memory.free
-        let parts = [
-            Segment(id: "ram.user_apps", color: accent, bytes: user),
-            Segment(id: "ram.cache", color: .gray.opacity(0.40), bytes: files),
-            Segment(id: "ram.system", color: .gray.opacity(0.72), bytes: system),
-            Segment(id: "ram.free", color: .gray.opacity(0.20), bytes: memory.free)
-        ]
+        let usage = memory.breakdown(userBytes: userBytes)
+        let user = Segment(id: "ram.user_apps", color: accent, bytes: usage.user)
+        let files = Segment(id: "ram.cache", color: .gray.opacity(0.40), bytes: usage.files)
+        let system = Segment(id: "ram.system", color: .gray.opacity(0.72), bytes: usage.system)
+        let free = Segment(id: "ram.free", color: .gray.opacity(0.20), bytes: usage.free)
+        let segments = [user, files, system, free]
         return VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text(L10n.text("ram.title")).font(.subheadline.weight(.semibold))
                 Spacer()
-                Text(L10n.format("ram.used_of_capacity", MemoryFormat.gib(user), MemoryFormat.capacity(memory.capacity)))
+                Text(L10n.format("ram.used_of_capacity", MemoryFormat.gib(user.bytes), MemoryFormat.capacity(memory.capacity)))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(accent)
                     .monospacedDigit()
@@ -148,7 +79,7 @@ struct MemoryPopover: View {
             }
             GeometryReader { geo in
                 HStack(spacing: 0) {
-                    ForEach(parts) { item in
+                    ForEach(segments) { item in
                         Rectangle()
                             .fill(item.color)
                             .frame(width: geo.size.width * Double(item.bytes) / Double(max(1, memory.capacity)))
@@ -161,12 +92,12 @@ struct MemoryPopover: View {
             .accessibilityHidden(true)
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 5) {
                 GridRow {
-                    legend(parts[0])
-                    legend(parts[1])
+                    legend(user)
+                    legend(files)
                 }
                 GridRow {
-                    legend(parts[3])
-                    legend(parts[2])
+                    legend(free)
+                    legend(system)
                 }
             }
         }
@@ -215,6 +146,8 @@ struct MemoryPopover: View {
     private func usageList(_ snapshot: MemorySnapshot) -> some View {
         let projects = snapshot.projects
         let applications = snapshot.applications
+        let largestAppBytes = applications.first?.bytes ?? 1
+        let projectNameCounts = projects.reduce(into: [String: Int]()) { $0[$1.identity.name, default: 0] += 1 }
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(L10n.text("usage.title")).font(.subheadline.weight(.semibold))
@@ -229,13 +162,12 @@ struct MemoryPopover: View {
                     if !projects.isEmpty {
                         usageHeading(L10n.text("usage.projects"))
                         ForEach(projects) { row in
-                            let sameName = projects.contains { $0.id != row.id && $0.name == row.name }
-                            projectRow(row, sameName: sameName)
+                            projectRow(row, showParentDirectory: projectNameCounts[row.identity.name, default: 0] > 1)
                         }
                     }
                     usageHeading(L10n.text("usage.apps")).padding(.top, 5)
                     ForEach(applications) { row in
-                        applicationRow(row, highest: snapshot.apps.first?.bytes ?? 1)
+                        applicationRow(row, largestAppBytes: largestAppBytes)
                     }
                 }
             }
@@ -251,14 +183,14 @@ struct MemoryPopover: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func projectRow(_ row: AppUsage, sameName: Bool) -> some View {
-        let roles = ProjectRole.allCases.filter { row.roles[$0, default: 0] > 0 }
+    private func projectRow(_ row: AppUsage, showParentDirectory: Bool) -> some View {
+        let roles = ProjectRole.allCases.filter { row.roleBytes[$0, default: 0] > 0 }
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Image(systemName: "folder.fill").foregroundStyle(accent)
-                Text(row.name).fontWeight(.semibold).lineLimit(1)
-                if sameName, let path = row.projectPath {
-                    Text(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)
+                Text(row.identity.name).fontWeight(.semibold).lineLimit(1)
+                if showParentDirectory, let root = row.identity.projectRoot {
+                    Text(root.deletingLastPathComponent().lastPathComponent)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -274,7 +206,7 @@ struct MemoryPopover: View {
                     ForEach(roles, id: \.self) { role in
                         Rectangle()
                             .fill(roleColor(role))
-                            .frame(width: geo.size.width * Double(row.roles[role, default: 0]) /
+                            .frame(width: geo.size.width * Double(row.roleBytes[role, default: 0]) /
                                    Double(max(1, row.bytes)))
                     }
                 }
@@ -287,7 +219,7 @@ struct MemoryPopover: View {
                     HStack(spacing: 3) {
                         Circle().fill(roleColor(role)).frame(width: 5, height: 5)
                         Text(role.title).foregroundStyle(.secondary)
-                        Text(MemoryFormat.size(row.roles[role, default: 0])).monospacedDigit()
+                        Text(MemoryFormat.size(row.roleBytes[role, default: 0])).monospacedDigit()
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -298,8 +230,8 @@ struct MemoryPopover: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 6)
         .background(card, in: RoundedRectangle(cornerRadius: 8))
-        .help([row.projectPath ?? row.name,
-               L10n.text("project.nuxt_help"),
+        .help([row.identity.projectRoot?.path ?? row.identity.name,
+               roles.contains(.nuxt) ? L10n.text("project.nuxt_help") : "",
                row.containerBytes > 0 ? L10n.format("project.docker_help", MemoryFormat.size(row.containerBytes)) : ""]
                 .filter { !$0.isEmpty }.joined(separator: "\n"))
     }
@@ -314,19 +246,19 @@ struct MemoryPopover: View {
         }
     }
 
-    private func applicationRow(_ row: AppUsage, highest: UInt64) -> some View {
+    private func applicationRow(_ row: AppUsage, largestAppBytes: UInt64) -> some View {
         HStack(spacing: 8) {
-            if let path = row.iconPath, let icon = AppIcons.image(path) {
+            if let path = row.identity.iconPath, let icon = AppIcons.image(path) {
                 Image(nsImage: icon).resizable().frame(width: 23, height: 23)
             } else {
-                Image(systemName: row.projectPath == nil ? "terminal" : "folder.fill")
+                Image(systemName: "terminal")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(accent)
                     .frame(width: 23, height: 23)
                     .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
             }
-            Text(row.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
-            if let detail = row.detail {
+            Text(row.identity.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
+            if let detail = row.identity.detail {
                 Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -340,11 +272,10 @@ struct MemoryPopover: View {
             GeometryReader { geo in
                 RoundedRectangle(cornerRadius: 6)
                     .fill(accent.opacity(0.105))
-                    .frame(width: geo.size.width * Double(row.bytes) / Double(max(1, highest)))
+                    .frame(width: geo.size.width * Double(row.bytes) / Double(max(1, largestAppBytes)))
             }
         }
-        .help([row.projectPath, L10n.format("usage.processes", Int64(row.processes))]
-            .compactMap { $0 }.joined(separator: "\n"))
+        .help(L10n.format("usage.processes", Int64(row.processCount)))
     }
 
     private var footer: some View {
@@ -361,12 +292,12 @@ struct MemoryPopover: View {
         .foregroundStyle(.secondary)
     }
 
-    private func pressureLabel(_ level: Int32?) -> (title: String, color: Color) {
+    private func pressureLabel(_ level: MemoryPressure?) -> (title: String, color: Color) {
         switch level {
-        case 1: return (L10n.text("pressure.normal"), .green)
-        case 2: return (L10n.text("pressure.elevated"), .orange)
-        case 4: return (L10n.text("pressure.high"), .red)
-        default: return (L10n.text("pressure.unavailable"), .secondary)
+        case .normal: return (L10n.text("pressure.normal"), .green)
+        case .elevated: return (L10n.text("pressure.elevated"), .orange)
+        case .critical: return (L10n.text("pressure.high"), .red)
+        case nil: return (L10n.text("pressure.unavailable"), .secondary)
         }
     }
 }

@@ -36,15 +36,15 @@ Install Xcode or the Xcode Command Line Tools (`xcode-select --install`), then r
 ```sh
 git clone https://github.com/cosmos-consult/memorybar.git
 cd memorybar
-bash build.sh
-open "$HOME/Applications/MemoryBar.app"
+app="$(bash build.sh)"
+open "$app"
 ```
 
-`build.sh` installs the app for your Mac’s architecture. If you have an earlier local build, use the app path printed by the script.
+`build.sh` installs the app for your Mac’s architecture and prints its path. Quit an existing copy before running the build so the next launch uses the new binary.
 
 ## Contribute
 
-[Open an issue](https://github.com/cosmos-consult/memorybar/issues) to report a bug or suggest an improvement. To submit a change, see [Contributing](CONTRIBUTING.md) for the fork and pull request workflow. Coding agents can start with [AGENTS.md](AGENTS.md).
+[Open an issue](https://github.com/cosmos-consult/memorybar/issues) to report a bug or suggest an improvement. To submit a change, see [Contributing](CONTRIBUTING.md) for the fork and pull request workflow. Run `swift test` on macOS. See [how sampling works](docs/architecture.md) for the architecture and [AGENTS.md](AGENTS.md) for coding agent instructions.
 
 ---
 
